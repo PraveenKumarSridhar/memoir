@@ -335,14 +335,16 @@ def dashboard_snapshot(workspace: str | None = None) -> dict:
     if total_msgs > 0 and total_conclusions == 0 and queue.get("completed_work_units", 0) > 0:
         advisors.append({
             "level": "warn",
-            "title": "Deriver has produced no conclusions yet",
-            "body": ("Honcho's deriver is queueing and processing work units, but no observations "
-                     "are being extracted from the workspace messages. Almost always one of: "
-                     "(1) the deriver's LLM is being called but its response does not match "
-                     "Honcho's expected structured-output schema and the parser can't recover; "
-                     "(2) the API key for the deriver model has been rejected by the upstream "
-                     "provider; (3) Honcho's batch-gate is set above the available message volume. "
-                     "Check `docker logs honcho-deriver --tail 50` to see which case applies."),
+            "title": "No conclusions have landed yet",
+            "body": ("The deriver has processed work units but written zero observations. "
+                     "On this stack (deriver model M3 on api.minimax.io) the cause is "
+                     "a structural mismatch: Honcho sends response_format: json_schema "
+                     "and expects the model to return JSON; MiniMax M3 returns prose "
+                     "instead. The parser's repair pass cannot extract JSON that "
+                     "isn't there. Conclusions will land only if the deriver points "
+                     "at a provider whose models honor json_schema (OpenAI gpt-5-mini, "
+                     "Anthropic Claude with tool use, etc.) or if Honcho is patched "
+                     "to accept prose fallback."),
         })
     out["diagnostics"] = {"advisors": advisors, "checked_at": time.time()}
 

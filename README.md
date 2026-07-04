@@ -1,4 +1,4 @@
-# Honcho Control Dashboard
+# Memo
 
 A local, live dashboard for a self-hosted [Honcho](https://github.com/plastic-labs/honcho)
 instance. Polls Honcho's REST API every 2.5s, surfaces deriver queue state,
