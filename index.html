@@ -234,6 +234,117 @@ section > h2 .accent-bar {
   border-bottom: 1px solid var(--line);
   padding: 14px 0 12px;
 }
+
+/* just-learned panel -- net-new conclusions since the last poll
+   collapsed by content fingerprint, with observer-attribution badge.
+   Visual rule: agreement_score=1 muted, =2 amber, >=3 accent. */
+.just-learned {
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding: 14px 0 12px;
+}
+.just-learned-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 14px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.just-learned-headline {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.just-learned-headline small {
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin-left: 10px;
+}
+.just-learned-aux {
+  font-size: 11px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.just-learned-aux.error {
+  color: var(--amber);
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12px;
+}
+.just-learned-row {
+  display: grid;
+  grid-template-columns: 64px 1fr 96px;
+  gap: 14px;
+  align-items: baseline;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.just-learned-row:first-of-type { border-top: 0; }
+.just-learned-row:hover { background: var(--bg-2); }
+.just-learned-badge {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  min-width: 48px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 600;
+  border-radius: 2px;
+  letter-spacing: 0;
+  border: 1px solid var(--line);
+  color: var(--ink-3);
+  background: var(--bg-2);
+}
+.just-learned-badge.score-2 {
+  color: var(--amber);
+  border-color: rgba(245,165,36,0.45);
+}
+.just-learned-badge.score-3,
+.just-learned-badge.score-4 {
+  color: var(--bg);
+  background: var(--amber);
+  border-color: var(--amber);
+}
+.just-learned-body .attrs {
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin-bottom: 4px;
+}
+.just-learned-body .content {
+  font-size: 13px;
+  color: var(--ink);
+  line-height: 1.45;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.just-learned-ts {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  color: var(--ink-3);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.just-learned-empty {
+  font-size: 12px;
+  color: var(--ink-3);
+  padding: 8px 0;
+}
+@keyframes jl-flash {
+  0%   { background: rgba(245,165,36,0.18); }
+  100% { background: transparent; }
+}
+.just-learned-row.fresh { animation: jl-flash 1.4s ease-out; }
 .timeline-bar {
   position: relative;
   height: 36px;
@@ -715,6 +826,7 @@ section > h2 .accent-bar {
       </div>
     </section>
 
+    
     <section>
       <h2><span class="accent-bar"></span>Session timeline</h2>
       <div class="timeline">
@@ -771,6 +883,20 @@ section > h2 .accent-bar {
       </div>
     </section>
 
+<section class="col-full" id="just-learned-section">
+      <h2><span class="accent-bar"></span>Just learned <span class="hint" tabindex="0"
+        data-tip="Conclusions that the deriver produced recently, collapsed across observer peers so duplicates don't inflate novelty. Each row shows how many observers independently extracted the same fact; higher agreement means the system is more confident.">i</span></h2>
+      <div class="just-learned">
+        <div class="just-learned-head">
+          <div class="just-learned-headline">
+            <span id="jl-novel-count">0</span>
+            <small>novel facts, last 5 min</small>
+          </div>
+          <div class="just-learned-aux" id="jl-collapsed">—</div>
+        </div>
+        <div id="jl-list"></div>
+      </div>
+    </section>
     <section class="col-full">
       <h2><span class="accent-bar"></span>Sessions <span class="badge" id="sessions-count"></span></h2>
       <div class="row-list" id="sessions"></div>
@@ -981,6 +1107,100 @@ function renderAnatomy(data) {
   ['an-summaries','an-cards','an-conclusions'].forEach(id => {
     document.getElementById(id).classList.toggle('zero', document.getElementById(id).textContent === '0');
   });
+}
+
+/* ---- just-learned panel ----
+   Renders the diff-stream of net-new conclusions: dedupe-collapsed across
+   observer peers, with an agreement badge per row. The "fresh" class is
+   applied only to rows that were NOT present in the previous snapshot, so
+   they animate in; rows that persist across polls stay calm. Empty state
+   shows "no new facts" rather than hiding -- a quiet panel is more honest
+   than a disappeared panel. */
+const _jlPrevIds = new Set();
+
+function _shortAttribution(attrs, subject) {
+  // Render attributions as "obs/subject" pairs, trimmed. Truncate if long.
+  if (!attrs || !attrs.length) return '';
+  const head = attrs.slice(0, 2).map(a => a.split('user-default-').pop() || a).join(', ');
+  const more = attrs.length > 2 ? ` +${attrs.length - 2}` : '';
+  const subj = subject ? ` \u2192 ${subject.split('user-default-').pop() || subject}` : '';
+  return `${head}${more}${subj}`;
+}
+
+function _jlFormatTime(epochSec) {
+  if (!epochSec) return '';
+  const d = new Date(epochSec * 1000);
+  return d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit', hour12: false});
+}
+
+function renderJustLearned(jl) {
+  const section = $('just-learned-section');
+  const aux = $('jl-collapsed');
+  if (!jl || jl.error || !jl.items) {
+    // Panel collapses to a single error line if upstream broke.
+    section.style.display = '';
+    $('jl-novel-count').textContent = '0';
+    aux.classList.add('error');
+    aux.textContent = jl && jl.error ? `panel error: ${jl.error}` : 'awaiting first poll';
+    $('jl-list').innerHTML = '';
+    _jlPrevIds.clear();
+    return;
+  }
+  aux.classList.remove('error');
+
+  // Hide the entire panel if there's no activity at all to avoid taking
+  // space on cold-start; show it as soon as anything has been seen.
+  if (jl.novel_count === 0 && (jl.duplicates_collapsed || 0) === 0) {
+    section.style.display = 'none';
+    _jlPrevIds.clear();
+    return;
+  }
+  section.style.display = '';
+
+  $('jl-novel-count').textContent = formatNum(jl.novel_count || 0);
+  $('jl-collapsed').textContent =
+    jl.duplicates_collapsed
+      ? `${formatNum(jl.duplicates_collapsed)} duplicates collapsed`
+      : 'no duplicates this window';
+
+  const currentIds = new Set();
+  const rows = [];
+  for (const item of jl.items) {
+    const fp = (item.content || '').slice(0, 64);
+    currentIds.add(fp);
+    const isFresh = !_jlPrevIds.has(fp);
+    const score = Math.max(1, Math.min(4, item.agreement_score || 1));
+    const cls = `score-${score}${isFresh ? ' fresh' : ''}`;
+    rows.push(`
+      <div class="just-learned-row ${isFresh ? 'fresh' : ''}" data-content="${escapeHtml(item.content)}">
+        <span class="just-learned-badge ${cls}">\u00d7${score}</span>
+        <div class="just-learned-body">
+          <div class="attrs">${escapeHtml(_shortAttribution(item.attributions || [], item.subject_peer))}</div>
+          <div class="content" title="${escapeHtml(item.content)}">${escapeHtml(item.content)}</div>
+        </div>
+        <div class="just-learned-ts">${escapeHtml(_jlFormatTime(item.first_seen))}</div>
+      </div>
+    `);
+  }
+  if (!rows.length) {
+    $('jl-list').innerHTML = `<div class="just-learned-empty">no new facts in the last ${Math.round((jl.window_seconds||300)/60)} minutes</div>`;
+  } else {
+    $('jl-list').innerHTML = rows.join('');
+  }
+
+  // Wire row click -> copy to clipboard.
+  $('jl-list').querySelectorAll('.just-learned-row').forEach(row => {
+    row.addEventListener('click', () => {
+      const text = row.dataset.content || '';
+      if (!text) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).catch(() => {});
+      }
+    });
+  });
+
+  _jlPrevIds.clear();
+  currentIds.forEach(id => _jlPrevIds.add(id));
 }
 
 /* ---- session timeline ---- */
@@ -1292,6 +1512,7 @@ async function fetchSnapshot() {
     renderAdvisor((data.diagnostics || {}).advisors);
     renderLead(data);
     renderAnatomy(data);
+    renderJustLearned(data.just_learned || null);
     renderTimeline(data.sessions);
     renderDeriver(data.queue || {});
     renderSessions(data.sessions);
