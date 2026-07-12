@@ -292,7 +292,10 @@ def dashboard_snapshot(workspace: str | None = None) -> dict:
             pd["card_size"] = len(pc_str)
             total_card_chars += len(pc_str)
         n = sum(1 for c in concl_items
-                if c.get("peer_id") == p["id"] or c.get("peer") == p["id"])
+                if c.get("peer_id") == p["id"]
+                or c.get("peer") == p["id"]
+                or c.get("observer_id") == p["id"]
+                or c.get("observed_id") == p["id"])
         pd["conclusions"] = n
         total_conclusions += n
         peer_detail.append(pd)
@@ -328,11 +331,12 @@ def dashboard_snapshot(workspace: str | None = None) -> dict:
     USAGE.snapshot_total()
     out["usage"] = USAGE.summarise(window_seconds=60)
 
-    # 9) diagnostics — honest signal about the state of the deriver.
-    # The user-visible problem: queue WUs complete but conclusions never land.
-    # This block describes the upstream cause without lying about it.
+    # 9) diagnostics — banner fires only when a real discrepancy exists.
+    # Once conclusions land (i.e., the deriver is producing), the banner is
+    # dropped: stale "stuck on protocol mismatch" copy would be a lie here.
     advisors = []
-    if total_msgs > 0 and total_conclusions == 0 and queue.get("completed_work_units", 0) > 0:
+    queue_done = queue.get("completed_work_units", 0) or 0
+    if total_msgs > 0 and total_conclusions == 0 and queue_done > 0:
         advisors.append({
             "level": "warn",
             "title": "No conclusions have landed yet",
