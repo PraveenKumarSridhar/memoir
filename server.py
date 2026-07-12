@@ -13,8 +13,28 @@ from collections import defaultdict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
 
+import just_learned
+
 HONCHO = "http://127.0.0.1:8000"
 PORT = 7777
+
+
+def _empty_just_learned(error: str | None = None) -> dict:
+    """Empty-shape payload for the just_learned panel.
+
+    Used when no workspace is active or the upstream computation raised.
+    Keeps the panel-shape stable so the front-end doesn't have to special-case.
+    """
+    payload = {
+        "window_seconds": 0,
+        "novel_count": 0,
+        "duplicates_collapsed": 0,
+        "items": [],
+        "checked_at": time.time(),
+    }
+    if error:
+        payload["error"] = error[:160]
+    return payload
 
 # ---------- Honcho client ---------------------------------------------------
 
@@ -313,6 +333,16 @@ def dashboard_snapshot(workspace: str | None = None) -> dict:
         "conclusions_total": total_conclusions,
     }
     out["queue"] = queue
+
+    # 6b) just_learned — net-new conclusions since the last poll, collapsed
+    # by content fingerprint so observer duplicates don't inflate novelty.
+    try:
+        out["just_learned"] = (
+            just_learned.compute(ws, concl_items) if ws else _empty_just_learned()
+        )
+    except Exception as e:
+        # Never let a panel break the snapshot. Surface the error inline.
+        out["just_learned"] = _empty_just_learned(error=f"{type(e).__name__}: {e}")
 
     # 7) memory-state cost surrogates (Honcho API gives no real token counts)
     out["memory_state"] = {
