@@ -32,7 +32,7 @@ def _ok(name: str, *asserts: bool) -> None:
         _failures.append(msg)
 
 
-def case_identity_dedupe() -> None:
+def test_identity_dedupe() -> None:
     """Two conclusions with identical content but different observers -> 1
     fact, agreement_score=2."""
     just_learned.reset("hermes")
@@ -61,7 +61,7 @@ def case_identity_dedupe() -> None:
     )
 
 
-def case_subject_attribution() -> None:
+def test_subject_attribution() -> None:
     """observed_id is surfaced as subject_peer."""
     just_learned.reset("hermes")
     items = [
@@ -81,7 +81,7 @@ def case_subject_attribution() -> None:
     )
 
 
-def case_ttl_prune() -> None:
+def test_ttl_prune() -> None:
     """Entries older than TTL must be evicted by _prune()."""
     state = {"facts": {}}
     now = 5000.0
@@ -105,7 +105,7 @@ def case_ttl_prune() -> None:
     )
 
 
-def case_window_5min() -> None:
+def test_window_5min() -> None:
     """Only facts whose first_seen is within 5 minutes of the current poll
     count as novel. State survives across compute() calls until pruned."""
     just_learned.reset("hermes")
@@ -143,7 +143,7 @@ def case_window_5min() -> None:
     )
 
 
-def case_cold_start_seed() -> None:
+def test_cold_start_seed() -> None:
     """On a fresh workspace (no prior state), existing items must NOT count
     as net-new. They are seeded with first_seen = now - WINDOW, so the
     headline doesn't lie."""
@@ -170,7 +170,7 @@ def case_cold_start_seed() -> None:
     )
 
 
-def case_oversized_content() -> None:
+def test_oversized_content() -> None:
     """Items longer than _MAX_CONTENT_LEN are dropped, not crashed on."""
     just_learned.reset("hermes")
     huge = "x" * (just_learned._MAX_CONTENT_LEN + 1)
@@ -186,7 +186,7 @@ def case_oversized_content() -> None:
     )
 
 
-def case_empty_concl_items() -> None:
+def test_empty_concl_items() -> None:
     """Calling compute() with an empty list returns a clean empty panel."""
     just_learned.reset("hermes")
     out = just_learned.compute("hermes", [], now=42.0)
@@ -201,13 +201,13 @@ def case_empty_concl_items() -> None:
 
 def main() -> None:
     print("== just_learned selftest ==")
-    case_identity_dedupe()
-    case_subject_attribution()
-    case_ttl_prune()
-    case_window_5min()
-    case_cold_start_seed()
-    case_oversized_content()
-    case_empty_concl_items()
+    test_identity_dedupe()
+    test_subject_attribution()
+    test_ttl_prune()
+    test_window_5min()
+    test_cold_start_seed()
+    test_oversized_content()
+    test_empty_concl_items()
     if _failures:
         print(f"\nFAILED: {len(_failures)} of {7} cases")
         sys.exit(1)
